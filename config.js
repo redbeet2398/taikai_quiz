@@ -3,10 +3,10 @@ const SUPABASE_URL = "https://cviehijghzhsdptlcoas.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Rm5TWyfIb-CUtSRcJY5iYQ_siavCOcE";
 
 // ▼ 操作画面（admin.html）の誤操作防止PINコード
-const ADMIN_PIN = "1234";
+const ADMIN_PIN = "2004";
 
 // ▼ クイズのカウントダウン秒数
-const QUIZ_SECONDS = 5;
+const QUIZ_SECONDS = 10;
 
 // ▼ 11職種リスト
 const JOBS = [
