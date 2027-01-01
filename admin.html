@@ -22,6 +22,8 @@
     .btn-blue { background: #0284c7; color: #fff; }
     .btn-green { background: #16a34a; color: #fff; }
     .btn-amber { background: #d97706; color: #fff; font-size: 1.05rem; padding: 16px; }
+    .btn-red { background: #b91c1c; color: #fff; padding: 14px; }
+    .danger-zone { background: #1e293b; padding: 14px; border-radius: 12px; margin-top: 28px; border: 1px dashed #ef4444; }
     .btn-active { outline: 3px solid #fbbf24; box-shadow: 0 0 12px rgba(251, 191, 36, 0.6); }
   </style>
 </head>
@@ -52,8 +54,18 @@
     <p id="wonList" style="font-size:0.8rem; color:#94a3b8; margin:6px 0 0;"></p>
   </div>
 
+  <div class="danger-zone">
+    <h2 style="margin:0 0 8px 0; font-size:0.95rem; color:#fca5a5;">⚠️ 練習用データの初期化（本番前リセット用）</h2>
+    <p style="font-size:0.8rem; color:#94a3b8; margin:0 0 10px 0;">
+      押すとDB内の全回答・投票データを消去し、進行状態を最初に戻します。
+    </p>
+    <div class="row">
+      <button class="btn-red" onclick="resetAllData()">🗑️ 回答データをすべてリセット</button>
+    </div>
+  </div>
+
   <script>
-    const pin = prompt("操作用PINコードを入力してください（初期値: 1234）");
+    const pin = prompt("操作用PINコードを入力してください");
     if (pin !== ADMIN_PIN) {
       document.body.innerHTML = "<p>PINコードが違います。再読み込みしてください。</p>";
       throw new Error("Invalid PIN");
@@ -95,6 +107,30 @@
       wonNumbers.push(winner);
       document.getElementById("wonList").textContent = "当選済み番号: " + wonNumbers.join("番, ") + "番";
       await setState("job_change", "lottery", winner, Date.now());
+    }
+
+    async function resetAllData() {
+      const inputPin = prompt("【厳重注意】これまでの練習データをすべて消去します。\n実行するには PINコード を入力してください。");
+      if (inputPin === null) return;
+      if (inputPin !== ADMIN_PIN) {
+        alert("PINコードが違います。消去を中止しました。");
+        return;
+      }
+      const ok = confirm("本当にすべての回答・投票データと当選履歴を【消去】しますか？\n（この操作は元に戻せません）");
+      if (!ok) return;
+
+      const { error: err1 } = await sb.from("responses").delete().neq("device_id", "__none__");
+      const { error: err2 } = await sb.from("job_votes").delete().neq("device_id", "__none__");
+
+      if (err1 || err2) {
+        alert("削除エラーが発生しました。\nSupabase側でDELETE権限が許可されていない可能性があります。\n詳細: " + (err1?.message || err2?.message));
+        return;
+      }
+
+      wonNumbers = [];
+      document.getElementById("wonList").textContent = "";
+      await setState("opening", "question", null, 0);
+      alert("すべての回答データをリセットし、初期状態に戻しました！");
     }
 
     async function refreshStatus() {
