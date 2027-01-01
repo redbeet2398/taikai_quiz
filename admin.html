@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>進行リモコン（操作用）</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: sans-serif; }
+    body { margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; max-width: 600px; margin: 0 auto; }
+    h1 { font-size: 1.2rem; color: #38bdf8; }
+    .status-box { background: #1e293b; padding: 14px; border-radius: 12px; margin-bottom: 16px; border: 1px solid #334155; }
+    .section { background: #1e293b; padding: 14px; border-radius: 12px; margin-bottom: 14px; }
+    .section h2 { margin: 0 0 10px 0; font-size: 1rem; color: #cbd5e1; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+    button { flex: 1; padding: 12px 8px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.9rem; }
+    .btn-blue { background: #0284c7; color: #fff; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; font-size: 1.05rem; padding: 16px; }
+    .q-label { width: 80px; font-size: 0.85rem; font-weight: bold; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <h1>🎛️ 進行操作リモコン</h1>
+  <div class="status-box" id="statusBox">現在の状態を取得中...</div>
+
+  <div class="section">
+    <h2>0. オープニング（0:00〜0:05）</h2>
+    <div class="row">
+      <button class="btn-blue" onclick="setState('opening', 'question')">接続テストを表示</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>1. 第1部 各領域クイズ（0:05〜0:25）</h2>
+    <div id="quizControls"></div>
+  </div>
+
+  <div class="section">
+    <h2>2. 第2部 職種変わるなら（0:25〜0:40）</h2>
+    <div class="row">
+      <button class="btn-blue" onclick="setState('job_change', 'question')">投票＆ランキング表示</button>
+    </div>
+    <div class="row">
+      <button class="btn-amber" onclick="drawWinner()">🎲 ランダム抽選スタート！</button>
+    </div>
+    <p id="wonList" style="font-size:0.8rem; color:#94a3b8; margin:6px 0 0;"></p>
+  </div>
+
+  <script>
+    const pin = prompt("操作用PINコードを入力してください（初期値: 1234）");
+    if (pin !== ADMIN_PIN) {
+      document.body.innerHTML = "<p>PINコードが違います。再読み込みしてください。</p>";
+      throw new Error("Invalid PIN");
+    }
+
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let wonNumbers = [];
+
+    // クイズ9問のボタンを生成
+    const qc = document.getElementById("quizControls");
+    Object.keys(QUIZZES).forEach((key, idx) => {
+      qc.innerHTML += `
+        <div class="row">
+          <div class="q-label">第${idx + 1}問</div>
+          <button class="btn-blue" onclick="setState('${key}', 'question')">▶ 出題・受付</button>
+          <button class="btn-green" onclick="setState('${key}', 'result')">📊 締切・発表</button>
+        </div>`;
+    });
+
+    async function setState(step, phase, winnerNo = null, spinId = 0) {
+      await sb.from("event_state").update({
+        step, phase, winner_no: winnerNo, lottery_spin_id: spinId, updated_at: new Date().toISOString()
+      }).eq("id", 1);
+      refreshStatus();
+    }
+
+    async function drawWinner() {
+      const { data } = await sb.from("job_votes").select("ticket_no");
+      const all = (data || []).map(d => d.ticket_no);
+      const candidates = all.filter(n => !wonNumbers.includes(n));
+      if (candidates.length === 0) {
+        alert("未当選の投票者がいません！（全員当選済みか投票ゼロです）");
+        return;
+      }
+      const winner = candidates[Math.floor(Math.random() * candidates.length)];
+      wonNumbers.push(winner);
+      document.getElementById("wonList").textContent = "当選済み番号: " + wonNumbers.join("番, ") + "番";
+      await setState("job_change", "lottery", winner, Date.now());
+    }
+
+    async function refreshStatus() {
+      const { data } = await sb.from("event_state").select("*").eq("id", 1).single();
+      if (data) {
+        document.getElementById("statusBox").innerHTML =
+          `現在：<strong>${data.step}</strong> ／ フェーズ：<strong>${data.phase}</strong>` +
+          (data.winner_no ? ` ／ 当選：<strong>${data.winner_no}番</strong>` : "");
+      }
+    }
+    refreshStatus();
+  </script>
+</body>
+</html>

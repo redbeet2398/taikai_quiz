@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>診療支援部学術大会 スクリーン画面</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif; }
+    body { margin: 0; background: radial-gradient(circle at top, #1e293b, #090d16); color: #fff; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+    header { padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; background: rgba(15,23,42,0.8); border-bottom: 2px solid #334155; }
+    .header-title { font-size: 1.5rem; font-weight: 900; color: #38bdf8; letter-spacing: 0.05em; }
+    .counter-pill { background: #0284c7; padding: 8px 20px; border-radius: 999px; font-size: 1.2rem; font-weight: bold; }
+    .stage { flex: 1; padding: 24px 36px; display: flex; gap: 32px; align-items: stretch; overflow: hidden; }
+    /* 左側：画像エリア */
+    .left-pane { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(30,41,59,0.6); border-radius: 20px; border: 2px solid #334155; padding: 20px; position: relative; }
+    .left-pane img { max-width: 100%; max-height: 68vh; border-radius: 12px; object-fit: contain; box-shadow: 0 12px 30px rgba(0,0,0,0.5); }
+    .placeholder-box { width: 100%; height: 100%; min-height: 360px; border: 3px dashed #475569; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #94a3b8; background: #0f172a; }
+    /* 右側：問題＆グラフエリア */
+    .right-pane { flex: 1.15; display: flex; flex-direction: column; justify-content: space-between; background: rgba(30,41,59,0.6); border-radius: 20px; border: 2px solid #334155; padding: 28px; }
+    .q-text { font-size: 2rem; font-weight: 900; line-height: 1.35; margin: 0 0 16px 0; }
+    /* 5秒カウントダウンバー */
+    .timer-wrap { background: #0f172a; height: 22px; border-radius: 999px; overflow: hidden; border: 1px solid #475569; margin-bottom: 18px; position: relative; }
+    .timer-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); transition: width 0.1s linear; }
+    .timer-label { position: absolute; right: 12px; top: 0; font-size: 0.85rem; font-weight: bold; line-height: 20px; text-shadow: 0 1px 2px #000; }
+    /* 選択肢とグラフ */
+    .choice-row { background: #0f172a; border: 2px solid #334155; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; position: relative; overflow: hidden; transition: 0.3s; }
+    .choice-row.correct { border-color: #22c55e; box-shadow: 0 0 25px rgba(34,197,94,0.6); transform: scale(1.02); }
+    .choice-row.dim { opacity: 0.45; }
+    .choice-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; opacity: 0.35; transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+    .bar-A { background: #ef4444; } .bar-B { background: #3b82f6; } .bar-C { background: #eab308; }
+    .choice-content { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; font-size: 1.5rem; font-weight: bold; }
+    .badge { display: inline-block; width: 40px; height: 40px; line-height: 40px; text-align: center; border-radius: 8px; margin-right: 14px; font-weight: 900; }
+    .b-A { background: #ef4444; } .b-B { background: #3b82f6; } .b-C { background: #eab308; color: #0f172a; }
+    .stat-text { font-size: 1.5rem; color: #f8fafc; }
+    /* 職種棒グラフ（オープニング＆第2部） */
+    .full-pane { flex: 1; background: rgba(30,41,59,0.6); border-radius: 20px; border: 2px solid #334155; padding: 24px 36px; display: flex; flex-direction: column; }
+    .job-bar-row { display: flex; align-items: center; margin: 5px 0; font-size: 1.15rem; }
+    .job-name { width: 280px; font-weight: bold; flex-shrink: 0; }
+    .job-track { flex: 1; background: #0f172a; height: 28px; border-radius: 8px; overflow: hidden; margin: 0 14px; }
+    .job-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #38bdf8); width: 0%; transition: width 0.5s ease; border-radius: 8px; }
+    .job-count { width: 70px; text-align: right; font-weight: 900; color: #38bdf8; }
+    /* 当選ルーレット表示 */
+    .lottery-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+    .roulette-num { font-size: 9rem; font-weight: 900; color: #fbbf24; text-shadow: 0 0 40px rgba(251,191,36,0.7); background: #0f172a; padding: 20px 60px; border-radius: 30px; border: 5px solid #f59e0b; margin: 20px 0; }
+    /* 右下常時復帰QR */
+    .qr-dock { position: fixed; right: 18px; bottom: 18px; background: #fff; color: #0f172a; padding: 8px; border-radius: 12px; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,0.6); cursor: pointer; z-index: 50; }
+    .qr-dock span { display: block; font-size: 0.7rem; font-weight: 900; margin-top: 4px; }
+    .qr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; cursor: pointer; }
+    .qr-modal-box { background: #fff; padding: 28px; border-radius: 24px; text-align: center; color: #0f172a; }
+    .sound-btn { background: #334155; color: #fff; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; margin-right: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-title" id="headerTitle">診療支援部 学術大会</div>
+    <div>
+      <button class="sound-btn" id="soundToggle" onclick="toggleSound()">🔊 効果音 ON</button>
+      <span class="counter-pill" id="answerCounter">回答数: 0</span>
+    </div>
+  </header>
+
+  <div class="stage" id="stage"></div>
+
+  <!-- 右下の常時復帰用QR（クリックで拡大） -->
+  <div class="qr-dock" onclick="toggleQrModal(true)" title="クリックで拡大">
+    <div id="qrSmall"></div>
+    <span>参加・復帰QR</span>
+  </div>
+
+  <!-- QR拡大モーダル -->
+  <div class="qr-modal" id="qrModal" onclick="toggleQrModal(false)">
+    <div class="qr-modal-box">
+      <div id="qrLarge"></div>
+      <h2 style="margin: 16px 0 4px;">スマホで読み取って参加！</h2>
+      <p style="margin: 0; color: #64748b;">画面を閉じた場合もこのQRから復帰できます（クリックで閉じる）</p>
+    </div>
+  </div>
+
+  <script>
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let currentState = { step: "", phase: "", winner_no: null, lottery_spin_id: 0 };
+    let timerInterval = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    // 効果音（外部ファイル不要・ブラウザ内蔵音）
+    function beep(freq, dur, type = "sine") {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById("soundToggle").textContent = soundEnabled ? "🔊 効果音 ON" : "🔇 効果音 OFF";
+    }
+
+    // 参加用URL（同じフォルダのindex.html）を自動でQR化
+    const joinUrl = window.location.href.split("?")[0].replace(/[^/]*$/, "") + "index.html";
+    new QRCode(document.getElementById("qrSmall"), { text: joinUrl, width: 84, height: 84 });
+    new QRCode(document.getElementById("qrLarge"), { text: joinUrl, width: 320, height: 320 });
+
+    function toggleQrModal(show) {
+      document.getElementById("qrModal").style.display = show ? "flex" : "none";
+    }
+
+    async function loadAndRenderState() {
+      const { data } = await sb.from("event_state").select("*").eq("id", 1).single();
+      if (!data) return;
+
+      const changed = (data.step !== currentState.step || data.phase !== currentState.phase || data.lottery_spin_id !== currentState.lottery_spin_id);
+      currentState = data;
+      if (changed) {
+        await renderStage();
+      } else {
+        await updateCountsOnly();
+      }
+    }
+
+    async function renderStage() {
+      clearInterval(timerInterval);
+      const stage = document.getElementById("stage");
+      const titleEl = document.getElementById("headerTitle");
+      const { step, phase, winner_no } = currentState;
+
+      // 1. オープニング
+      if (step === "opening") {
+        titleEl.textContent = "オープニング＆接続テスト：あなたの職種は？";
+        stage.innerHTML = `
+          <div class="full-pane">
+            <h2 style="margin:0 0 12px 0; font-size:1.6rem;">右下のQRコードを読み取って「自分の職種」を選んでください！</h2>
+            <div id="jobBars">
+              ${JOBS.map((j, idx) => `
+                <div class="job-bar-row">
+                  <div class="job-name">${j}</div>
+                  <div class="job-track"><div class="job-fill" id="jbar_${idx}"></div></div>
+                  <div class="job-count" id="jcnt_${idx}">0人</div>
+                </div>`).join("")}
+            </div>
+          </div>`;
+        await updateCountsOnly();
+        return;
+      }
+
+      // 2. 第1部クイズ
+      if (step.startsWith("quiz_")) {
+        const q = QUIZZES[step];
+        titleEl.textContent = `第1部 各領域クイズ ｜ ${q.title}`;
+        stage.innerHTML = `
+          <div class="left-pane">
+            <img src="${q.image}" alt="問題画像" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="placeholder-box" style="display:none;">
+              <div style="font-size:3rem; margin-bottom:10px;">🖼️</div>
+              <div style="font-size:1.5rem; font-weight:bold;">仮画像エリア（${q.image}）</div>
+              <div style="margin-top:8px;">imagesフォルダに画像を入れると表示されます</div>
+            </div>
+          </div>
+          <div class="right-pane">
+            <div>
+              <h2 class="q-text">${q.question}</h2>
+              <div class="timer-wrap">
+                <div class="timer-bar" id="timerBar"></div>
+                <div class="timer-label" id="timerLabel">${phase === "result" ? "回答締め切り！" : `残り ${QUIZ_SECONDS} 秒`}</div>
+              </div>
+            </div>
+            <div>
+              ${["A", "B", "C"].map(k => `
+                <div class="choice-row ${phase === "result" ? (k === q.answer ? "correct" : "dim") : ""}" id="row_${k}">
+                  <div class="choice-bar bar-${k}" id="bar_${k}"></div>
+                  <div class="choice-content">
+                    <div><span class="badge b-${k}">${k}</span>${q.choices[k]}</div>
+                    <div class="stat-text" id="stat_${k}">${phase === "result" ? "0% (0人)" : ""}</div>
+                  </div>
+                </div>`).join("")}
+            </div>
+          </div>`;
+
+        if (phase === "question") {
+          let left = QUIZ_SECONDS * 10;
+          const total = left;
+          timerInterval = setInterval(() => {
+            left--;
+            const pct = Math.max(0, (left / total) * 100);
+            const bar = document.getElementById("timerBar");
+            const lbl = document.getElementById("timerLabel");
+            if (bar) bar.style.width = pct + "%";
+            if (lbl) lbl.textContent = left > 0 ? `残り ${(left / 10).toFixed(1)} 秒` : "TIME UP!（集計待ち）";
+            if (left > 0 && left % 10 === 0) beep(880, 0.08);
+            if (left === 0) { beep(440, 0.4, "triangle"); clearInterval(timerInterval); }
+          }, 100);
+        } else if (phase === "result") {
+          document.getElementById("timerBar").style.width = "0%";
+          beep(523, 0.12); setTimeout(() => beep(659, 0.12), 120); setTimeout(() => beep(784, 0.35), 240);
+          confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+        }
+        await updateCountsOnly();
+        return;
+      }
+
+      // 3. 第2部：変わってみたい職種＆抽選ルーレット
+      if (step === "job_change") {
+        titleEl.textContent = "第2部：職種変わるなら、この職種！";
+        if (phase === "lottery") {
+          const { data: votes } = await sb.from("job_votes").select("ticket_no");
+          const nums = (votes || []).map(v => v.ticket_no);
+          stage.innerHTML = `
+            <div class="full-pane">
+              <div class="lottery-box">
+                <h2 style="font-size:2.4rem; margin:0;">🎲 参加者ランダム抽選！ 🎲</h2>
+                <div class="roulette-num" id="rouletteDisplay">-- 番</div>
+                <p id="rouletteSub" style="font-size:1.5rem; color:#94a3b8;">スマホの抽選番号をご確認ください！</p>
+              </div>
+            </div>`;
+          // ドラムロール風ルーレット演出
+          let count = 0;
+          const spin = setInterval(() => {
+            const rnd = nums.length ? nums[Math.floor(Math.random() * nums.length)] : Math.floor(Math.random() * 50) + 1;
+            document.getElementById("rouletteDisplay").textContent = `${rnd} 番`;
+            beep(600 + (count % 5) * 80, 0.05);
+            count++;
+            if (count > 28) {
+              clearInterval(spin);
+              document.getElementById("rouletteDisplay").textContent = winner_no ? `${winner_no} 番` : "応募なし";
+              document.getElementById("rouletteSub").innerHTML = winner_no
+                ? `<strong style="color:#fbbf24; font-size:2rem;">🎉 ${winner_no}番の方、挙手をお願いします！ 🎉</strong>`
+                : "投票がありませんでした";
+              beep(784, 0.4);
+              confetti({ particleCount: 180, spread: 100, origin: { y: 0.55 } });
+            }
+          }, 80);
+          return;
+        }
+
+        stage.innerHTML = `
+          <div class="full-pane">
+            <h2 style="margin:0 0 12px 0; font-size:1.6rem;">変わってみたい職種ランキング（投票すると抽選番号が発行されます！）</h2>
+            <div id="jobBars">
+              ${JOBS.map((j, idx) => `
+                <div class="job-bar-row">
+                  <div class="job-name">${j}</div>
+                  <div class="job-track"><div class="job-fill" id="jbar_${idx}"></div></div>
+                  <div class="job-count" id="jcnt_${idx}">0票</div>
+                </div>`).join("")}
+            </div>
+          </div>`;
+        await updateCountsOnly();
+      }
+    }
+
+    async function updateCountsOnly() {
+      const { step, phase } = currentState;
+      const counter = document.getElementById("answerCounter");
+
+      if (step === "opening") {
+        const { data } = await sb.from("responses").select("choice").eq("step", "opening");
+        const list = data || [];
+        counter.textContent = `接続完了: ${list.length}人`;
+        const max = Math.max(1, ...JOBS.map(j => list.filter(r => r.choice === j).length));
+        JOBS.forEach((j, idx) => {
+          const c = list.filter(r => r.choice === j).length;
+          const bar = document.getElementById(`jbar_${idx}`);
+          const cnt = document.getElementById(`jcnt_${idx}`);
+          if (bar) bar.style.width = `${(c / max) * 100}%`;
+          if (cnt) cnt.textContent = `${c}人`;
+        });
+      } else if (step.startsWith("quiz_")) {
+        const { data } = await sb.from("responses").select("choice").eq("step", step);
+        const list = data || [];
+        const total = list.length;
+        counter.textContent = `回答数: ${total}人`;
+        if (phase === "result") {
+          ["A", "B", "C"].forEach(k => {
+            const c = list.filter(r => r.choice === k).length;
+            const pct = total > 0 ? Math.round((c / total) * 100) : 0;
+            const bar = document.getElementById(`bar_${k}`);
+            const stat = document.getElementById(`stat_${k}`);
+            if (bar) bar.style.width = `${pct}%`;
+            if (stat) stat.textContent = `${pct}% (${c}人)`;
+          });
+        }
+      } else if (step === "job_change") {
+        const { data } = await sb.from("job_votes").select("desired_job");
+        const list = data || [];
+        counter.textContent = `エントリー: ${list.length}人`;
+        const max = Math.max(1, ...JOBS.map(j => list.filter(r => r.desired_job === j).length));
+        JOBS.forEach((j, idx) => {
+          const c = list.filter(r => r.desired_job === j).length;
+          const bar = document.getElementById(`jbar_${idx}`);
+          const cnt = document.getElementById(`jcnt_${idx}`);
+          if (bar) bar.style.width = `${(c / max) * 100}%`;
+          if (cnt) cnt.textContent = `${c}票`;
+        });
+      }
+    }
+
+    // リアルタイム購読＋保険ポーリング
+    sb.channel("screen-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "event_state" }, loadAndRenderState)
+      .on("postgres_changes", { event: "*", schema: "public", table: "responses" }, updateCountsOnly)
+      .on("postgres_changes", { event: "*", schema: "public", table: "job_votes" }, updateCountsOnly)
+      .subscribe();
+
+    loadAndRenderState();
+    setInterval(loadAndRenderState, 2000);
+  </script>
+</body>
+</html>

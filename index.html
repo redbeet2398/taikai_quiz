@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>診療支援部学術大会 参加画面</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    header { background: #1e293b; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    header h1 { margin: 0; font-size: 1rem; color: #38bdf8; }
+    .sync-badge { font-size: 0.75rem; background: #065f46; color: #6ee7b7; padding: 4px 8px; border-radius: 999px; }
+    main { flex: 1; padding: 18px; max-width: 500px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; }
+    .card { background: #1e293b; border-radius: 16px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); text-align: center; }
+    h2 { margin-top: 0; font-size: 1.25rem; color: #f8fafc; }
+    p.sub { color: #94a3b8; font-size: 0.9rem; line-height: 1.5; }
+    .btn-choice {
+      display: flex; align-items: center; width: 100%; padding: 16px; margin: 10px 0;
+      border: 2px solid #334155; border-radius: 12px; background: #0f172a; color: #fff;
+      font-size: 1.05rem; font-weight: bold; text-align: left; cursor: pointer; transition: 0.15s;
+    }
+    .btn-choice:active { transform: scale(0.97); }
+    .btn-choice.selected { border-color: #38bdf8; background: #0284c7; }
+    .badge-key {
+      display: inline-flex; justify-content: center; align-items: center;
+      width: 36px; height: 36px; border-radius: 8px; margin-right: 12px; flex-shrink: 0;
+      font-size: 1.1rem; font-weight: 900;
+    }
+    .key-A { background: #ef4444; }
+    .key-B { background: #3b82f6; }
+    .key-C { background: #eab308; color: #0f172a; }
+    .job-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
+    .btn-job {
+      padding: 13px 14px; border: 1px solid #475569; border-radius: 10px;
+      background: #0f172a; color: #f8fafc; font-size: 0.95rem; font-weight: bold; cursor: pointer;
+    }
+    .btn-job:active { background: #0284c7; }
+    .ticket-box {
+      margin: 18px 0; padding: 24px 16px; border-radius: 16px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+      box-shadow: 0 8px 20px rgba(234, 88, 12, 0.4);
+    }
+    .ticket-num { font-size: 3.5rem; font-weight: 900; line-height: 1.1; margin: 8px 0; }
+    .done-icon { font-size: 3rem; margin-bottom: 8px; }
+    .refresh-btn {
+      margin-top: 16px; background: transparent; border: 1px solid #475569; color: #94a3b8;
+      padding: 8px 14px; border-radius: 8px; font-size: 0.8rem; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>診療支援部 学術大会</h1>
+    <span class="sync-badge">● 自動同期中</span>
+  </header>
+  <main id="app">
+    <div class="card"><p>読み込み中...</p></div>
+  </main>
+
+  <script>
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // スマホごとの一意IDを取得（なければ生成して保存）
+    function getDeviceId() {
+      let id = localStorage.getItem("taikai_device_id");
+      if (!id) {
+        id = (crypto.randomUUID ? crypto.randomUUID() : "dev_" + Math.random().toString(36).slice(2) + Date.now());
+        localStorage.setItem("taikai_device_id", id);
+      }
+      return id;
+    }
+    const DEVICE_ID = getDeviceId();
+
+    let currentStateKey = "";
+    let myAnswers = JSON.parse(localStorage.getItem("taikai_my_answers") || "{}");
+    let myTicket = JSON.parse(localStorage.getItem("taikai_my_ticket") || "null");
+
+    // 自分の第2部投票履歴がDBにあるか復帰確認
+    async function syncMyTicketFromDB() {
+      if (myTicket) return;
+      const { data } = await sb.from("job_votes").select("*").eq("device_id", DEVICE_ID).maybeSingle();
+      if (data) {
+        myTicket = data;
+        localStorage.setItem("taikai_my_ticket", JSON.stringify(data));
+      }
+    }
+
+    async function fetchState() {
+      const { data, error } = await sb.from("event_state").select("*").eq("id", 1).single();
+      if (error || !data) return;
+
+      if (data.step === "job_change" && !myTicket) {
+        await syncMyTicketFromDB();
+      }
+
+      const stateKey = `${data.step}_${data.phase}_${myAnswers[data.step] || ""}_${myTicket ? myTicket.ticket_no : ""}`;
+      if (stateKey === currentStateKey) return;
+      currentStateKey = stateKey;
+      render(data);
+    }
+
+    function render(state) {
+      const app = document.getElementById("app");
+      const { step, phase } = state;
+
+      // 1. オープニング（接続テスト：自分の職種）
+      if (step === "opening") {
+        const answered = myAnswers["opening"];
+        if (answered) {
+          app.innerHTML = `
+            <div class="card">
+              <div class="done-icon">✅</div>
+              <h2>接続テスト完了！</h2>
+              <p class="sub">あなたの職種：<strong>${answered}</strong><br>そのまま画面を閉じずにお待ちください。<br>問題が始まると自動で切り替わります。</p>
+            </div>`;
+          return;
+        }
+        app.innerHTML = `
+          <div class="card">
+            <h2>接続テスト</h2>
+            <p class="sub">あなたの現在の職種をタップしてください</p>
+            <div class="job-grid">
+              ${JOBS.map(j => `<button class="btn-job" onclick="submitOpening('${j}')">${j}</button>`).join("")}
+            </div>
+          </div>`;
+        return;
+      }
+
+      // 2. 第1部クイズ（quiz_1 〜 quiz_9）
+      if (step.startsWith("quiz_")) {
+        const q = QUIZZES[step];
+        const answered = myAnswers[step];
+
+        if (phase === "result") {
+          app.innerHTML = `
+            <div class="card">
+              <div class="done-icon">📺</div>
+              <h2>スクリーンに注目！</h2>
+              <p class="sub">${q.title} の回答を締め切りました。<br>${answered ? `あなたの回答：<strong>${answered}</strong>` : "今回は未回答でした"}</p>
+              <p class="sub" style="font-size:0.8rem;">次の問題が始まると自動で画面が切り替わります</p>
+            </div>`;
+          return;
+        }
+
+        if (answered) {
+          app.innerHTML = `
+            <div class="card">
+              <div class="done-icon">👍</div>
+              <h2>回答を受け付けました！</h2>
+              <p class="sub">${q.title}<br>選択した答え：<strong style="font-size:1.3rem; color:#38bdf8;">${answered}</strong></p>
+              <p class="sub">そのまま発表をお待ちください</p>
+            </div>`;
+          return;
+        }
+
+        app.innerHTML = `
+          <div class="card">
+            <h2>${q.title}</h2>
+            <p class="sub">スクリーンの問題を見て3択から選んでください！</p>
+            ${["A", "B", "C"].map(k => `
+              <button class="btn-choice" onclick="submitQuiz('${step}', '${k}')">
+                <span class="badge-key key-${k}">${k}</span>
+                <span>${q.choices[k]}</span>
+              </button>
+            `).join("")}
+          </div>`;
+        return;
+      }
+
+      // 3. 第2部：変わってみたい職種＆自動番号発行
+      if (step === "job_change") {
+        if (myTicket) {
+          app.innerHTML = `
+            <div class="card">
+              <h2>エントリー完了！</h2>
+              <p class="sub">選んだ職種：<strong>${myTicket.desired_job}</strong></p>
+              <div class="ticket-box">
+                <div style="font-size:0.95rem; font-weight:bold;">あなたの抽選番号</div>
+                <div class="ticket-num">${myTicket.ticket_no}番</div>
+                <div style="font-size:0.8rem;">スクリーンの抽選ルーレットにご注目！</div>
+              </div>
+              <p class="sub" style="font-size:0.8rem;">※画面を消しても復帰QRからこの番号に戻れます</p>
+            </div>`;
+          return;
+        }
+
+        if (phase === "lottery") {
+          app.innerHTML = `
+            <div class="card">
+              <div class="done-icon">🎉</div>
+              <h2>ただいま抽選中！</h2>
+              <p class="sub">スクリーンにご注目ください！</p>
+            </div>`;
+          return;
+        }
+
+        app.innerHTML = `
+          <div class="card">
+            <h2>第2部：職種変わるなら？</h2>
+            <p class="sub">変わってみたい職種を1つ選ぶと、<br>あなた専用の<strong>抽選番号</strong>が発行されます！</p>
+            <div class="job-grid">
+              ${JOBS.map(j => `<button class="btn-job" onclick="submitJobVote('${j}')">${j}</button>`).join("")}
+            </div>
+          </div>`;
+        return;
+      }
+
+      // その他（待機中など）
+      app.innerHTML = `
+        <div class="card">
+          <h2>まもなく開始します</h2>
+          <p class="sub">スクリーンを見ながらこのままお待ちください。</p>
+          <button class="refresh-btn" onclick="currentStateKey=''; fetchState();">画面を更新</button>
+        </div>`;
+    }
+
+    async function submitOpening(job) {
+      myAnswers["opening"] = job;
+      localStorage.setItem("taikai_my_answers", JSON.stringify(myAnswers));
+      currentStateKey = "";
+      fetchState();
+      await sb.from("responses").upsert({ device_id: DEVICE_ID, step: "opening", choice: job }, { onConflict: "device_id,step" });
+    }
+
+    async function submitQuiz(step, choice) {
+      myAnswers[step] = choice;
+      localStorage.setItem("taikai_my_answers", JSON.stringify(myAnswers));
+      currentStateKey = "";
+      fetchState();
+      await sb.from("responses").upsert({ device_id: DEVICE_ID, step: step, choice: choice }, { onConflict: "device_id,step" });
+    }
+
+    async function submitJobVote(job) {
+      document.getElementById("app").innerHTML = `<div class="card"><p>抽選番号を発行中...</p></div>`;
+      const { data, error } = await sb.from("job_votes")
+        .insert({ device_id: DEVICE_ID, desired_job: job })
+        .select()
+        .single();
+
+      if (error) {
+        // すでに登録済みだった場合は取得
+        await syncMyTicketFromDB();
+      } else {
+        myTicket = data;
+        localStorage.setItem("taikai_my_ticket", JSON.stringify(data));
+      }
+      currentStateKey = "";
+      fetchState();
+    }
+
+    // 初回実行＋1.5秒おきに軽量ポーリング（100人以上でも安定）
+    fetchState();
+    setInterval(fetchState, 1500);
+  </script>
+</body>
+</html>
