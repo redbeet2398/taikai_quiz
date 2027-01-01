@@ -51,14 +51,12 @@
     .qr-dock span { display: block; font-size: 0.7rem; font-weight: 900; margin-top: 4px; }
     .qr-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; cursor: pointer; }
     .qr-modal-box { background: #fff; padding: 28px; border-radius: 24px; text-align: center; color: #0f172a; }
-    .sound-btn { background: #334155; color: #fff; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; margin-right: 12px; }
   </style>
 </head>
 <body>
   <header>
     <div class="header-title" id="headerTitle">診療支援部 学術大会</div>
     <div>
-      <button class="sound-btn" id="soundToggle" onclick="toggleSound()">🔊 効果音 ON</button>
       <span class="counter-pill" id="answerCounter">回答数: 0</span>
     </div>
   </header>
@@ -84,28 +82,6 @@
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentState = { step: "", phase: "", winner_no: null, lottery_spin_id: 0 };
     let timerInterval = null;
-    let soundEnabled = true;
-    let audioCtx = null;
-
-    function beep(freq, dur, type = "sine") {
-      if (!soundEnabled) return;
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(); osc.stop(audioCtx.currentTime + dur);
-      } catch (e) {}
-    }
-
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      document.getElementById("soundToggle").textContent = soundEnabled ? "🔊 効果音 ON" : "🔇 効果音 OFF";
-    }
 
     const joinUrl = window.location.href.split("?")[0].replace(/[^/]*$/, "") + "index.html";
     new QRCode(document.getElementById("qrSmall"), { text: joinUrl, width: 84, height: 84 });
@@ -194,12 +170,10 @@
             const lbl = document.getElementById("timerLabel");
             if (bar) bar.style.width = pct + "%";
             if (lbl) lbl.textContent = left > 0 ? `残り ${(left / 10).toFixed(1)} 秒` : "TIME UP!（集計待ち）";
-            if (left > 0 && left % 10 === 0) beep(880, 0.08);
-            if (left === 0) { beep(440, 0.4, "triangle"); clearInterval(timerInterval); }
+            if (left === 0) { clearInterval(timerInterval); }
           }, 100);
         } else if (phase === "result") {
           document.getElementById("timerBar").style.width = "0%";
-          beep(523, 0.12); setTimeout(() => beep(659, 0.12), 120); setTimeout(() => beep(784, 0.35), 240);
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
         }
         await updateCountsOnly();
@@ -223,7 +197,6 @@
           const spin = setInterval(() => {
             const rnd = nums.length ? nums[Math.floor(Math.random() * nums.length)] : Math.floor(Math.random() * 50) + 1;
             document.getElementById("rouletteDisplay").textContent = `${rnd} 番`;
-            beep(600 + (count % 5) * 80, 0.05);
             count++;
             if (count > 28) {
               clearInterval(spin);
@@ -231,7 +204,6 @@
               document.getElementById("rouletteSub").innerHTML = winner_no
                 ? `<strong style="color:#fbbf24; font-size:2rem;">🎉 ${winner_no}番の方、挙手をお願いします！ 🎉</strong>`
                 : "投票がありませんでした";
-              beep(784, 0.4);
               confetti({ particleCount: 180, spread: 100, origin: { y: 0.55 } });
             }
           }, 80);
